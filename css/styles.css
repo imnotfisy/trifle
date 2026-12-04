@@ -533,3 +533,27 @@ html { scroll-behavior: smooth; }
 
 @media (max-width: 1020px) { .stage .phone { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); } }
 @media (max-width: 640px) { .marquee { margin-inline: -20px; } .marquee span { font-size: 19px; } }
+
+/* =========================================================
+   Public page: scale up on larger screens (--u is the size multiplier).
+   The dashboard phone preview doesn't use .pf-page, so it is unaffected.
+   ========================================================= */
+.pf-page .pf { --u: 1; }
+@media (min-width: 900px)  { .pf-page .pf { --u: 1.12; } }
+@media (min-width: 1280px) { .pf-page .pf { --u: 1.25; } }
+@media (min-width: 1600px) { .pf-page .pf { --u: 1.4; } }
+.pf-page .pf-inner { max-width: calc(580px * var(--u)); padding: calc(64px * var(--u)) 20px calc(36px * var(--u)); }
+.pf-page .pf-avatar { width: calc(96px * var(--u)); height: calc(96px * var(--u)); }
+.pf-page .pf-initial { font-size: calc(40px * var(--u)); }
+.pf-page .pf-head h1 { font-size: calc(24px * var(--u)); margin-top: calc(14px * var(--u)); }
+.pf-page .pf-bio { font-size: calc(15px * var(--u)); max-width: calc(440px * var(--u)); }
+.pf-page .pf-socials { gap: calc(6px * var(--u)); margin: calc(12px * var(--u)) 0 calc(24px * var(--u)); }
+.pf-page .pf-soc { width: calc(40px * var(--u)); height: calc(40px * var(--u)); }
+.pf-page .pf-soc .si, .pf-page .pf-soc .ic { width: calc(22px * var(--u)); height: calc(22px * var(--u)); }
+.pf-page .pf-link { font-size: calc(15.5px * var(--u)); min-height: calc(58px * var(--u)); padding: calc(11px * var(--u)) calc(16px * var(--u)); margin-bottom: calc(14px * var(--u)); gap: calc(12px * var(--u)); }
+.pf-page .pf-thumb { width: calc(36px * var(--u)); height: calc(36px * var(--u)); }
+.pf-page .pf-emoji { width: calc(36px * var(--u)); font-size: calc(22px * var(--u)); }
+.pf-page .pf-link:has(.pf-thumb, .pf-emoji) .t { padding-right: calc(36px * var(--u)); }
+.pf-page .pf-header { font-size: calc(12.5px * var(--u)); margin: calc(24px * var(--u)) 0 calc(12px * var(--u)); }
+.pf-page .pf-badge { font-size: calc(12.5px * var(--u)); margin-top: calc(30px * var(--u)); }
+.pf-page .pf-share { width: calc(42px * var(--u)); height: calc(42px * var(--u)); top: calc(16px * var(--u)); right: calc(16px * var(--u)); }

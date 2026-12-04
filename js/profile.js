@@ -88,7 +88,7 @@ function linkBlock(l, i, t, preview) {
   if (l.type === 'embed') {
     const e = embedInfo(url);
     if (e) {
-      const box = e.ratio ? `aspect-ratio:${e.ratio}` : `height:${e.h}px`;
+      const box = e.ratio ? `aspect-ratio:${e.ratio}` : `height:calc(${e.h}px * var(--u, 1))`;
       if (preview) return `<div class="pf-item" ${style}><div class="pf-embed pf-embed-ph" style="${box}">${I.play}<span>${e.kind} player</span></div></div>`;
       return `<div class="pf-item" ${style}><div class="pf-embed" style="${box}"><iframe src="${esc(e.src)}" title="${esc(l.title || e.kind)}" loading="lazy" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div>`;
     }
