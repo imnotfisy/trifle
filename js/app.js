@@ -6,7 +6,19 @@ import { profileHTML } from './profile.js';
 import { I, LOGO } from './icons.js';
 import { viewDash, resetDash } from './dash.js';
 import { pageIn, reveal, tilt, splitWords, reduced } from './motion.js';
-import { isNative, LIVE_URL, initNative, hideSplash, exitApp, haptic } from './native.js';
+import { isNative, LIVE_URL, AUTH_REDIRECT, initNative, hideSplash, exitApp, haptic } from './native.js';
+
+// Sign-in started inside the Android app finishes in the system browser, on the live site. That page has a ?code= but
+// never started the login itself (no PKCE verifier), so hand the code back to the app through its deep link.
+const handBack = !isNative && new URLSearchParams(location.search).has('code')
+  && !Object.keys(localStorage).some((k) => k.includes('code-verifier'));
+if (handBack) {
+  const url = AUTH_REDIRECT + location.search;
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('app').innerHTML = '<div class="pf-nf"><h1>Signed in ✓</h1><p>Opening the Trifle app…</p><a class="btn primary" href="' + url.replace(/"/g, '&quot;') + '">Open Trifle app</a></div>';
+  });
+  location.replace(url);
+}
 
 let user = null;
 let heroTimer = null;
@@ -302,6 +314,7 @@ async function viewProfile(username) {
 
 /* ---------- boot ---------- */
 async function boot() {
+  if (handBack) return;
   try {
     user = await api.init();
   } catch (e) {

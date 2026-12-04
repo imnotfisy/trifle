@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { validUsername } from './util.js';
-import { isNative, Browser, AUTH_REDIRECT } from './native.js';
+import { isNative, Browser, AUTH_REDIRECT, LIVE_URL } from './native.js';
 
 export const isDemo = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 
@@ -44,7 +44,7 @@ const supa = {
   async signInGoogle() {
     if (isNative) {
       // Google refuses embedded WebViews, so sign in through the system browser and come back via a deep link.
-      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true } });
+      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: LIVE_URL, skipBrowserRedirect: true } });
       fail(error);
       await Browser.open({ url: data.url });
       return;
