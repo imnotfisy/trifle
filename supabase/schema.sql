@@ -262,6 +262,12 @@ begin
 end $$;
 revoke execute on function public.delete_account() from public, anon;
 
+-- Signed-in users must be granted these explicitly: the revokes above also removed the default PUBLIC access.
+grant execute on function public.ensure_profile()      to authenticated;
+grant execute on function public.reorder_links(uuid[]) to authenticated;
+grant execute on function public.get_stats(int)        to authenticated;
+grant execute on function public.delete_account()      to authenticated;
+
 -- ---------- image uploads (avatars, thumbnails, backgrounds) --------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
