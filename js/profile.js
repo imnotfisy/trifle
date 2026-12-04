@@ -53,11 +53,12 @@ export function embedInfo(url) {
   let m;
   if ((m = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/i)))
     return { kind: 'YouTube', src: `https://www.youtube-nocookie.com/embed/${m[1]}`, ratio: '16/9' };
-  if ((m = url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/i)))
+  // Accepts share links, /embed/ links (what Spotify's "Embed" button gives you), localized /intl-xx/ links and old /user/x/playlist/ links.
+  if ((m = url.match(/open\.spotify\.com\/(?:embed(?:-podcast)?\/|intl-[a-z]+\/)?(?:user\/[^/?#]+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/i)))
     return { kind: 'Spotify', src: `https://open.spotify.com/embed/${m[1]}/${m[2]}`, h: /track|episode/i.test(m[1]) ? 152 : 352 };
   if (/^https?:\/\/(www\.)?soundcloud\.com\//i.test(url))
     return { kind: 'SoundCloud', src: `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&auto_play=false`, h: 166 };
-  if ((m = url.match(/vimeo\.com\/(\d+)/i)))
+  if ((m = url.match(/vimeo\.com\/(?:video\/|channels\/[\w-]+\/)?(\d+)/i)))
     return { kind: 'Vimeo', src: `https://player.vimeo.com/video/${m[1]}`, ratio: '16/9' };
   return null;
 }
