@@ -10,7 +10,7 @@ import { isNative, LIVE_URL, AUTH_REDIRECT, initNative, hideSplash, exitApp, hap
 
 // Sign-in started inside the Android app finishes in the system browser, on the live site. That page has a ?code= but
 // never started the login itself (no PKCE verifier), so hand the code back to the app through its deep link.
-const handBack = !isNative && new URLSearchParams(location.search).has('code')
+const handBack = !isNative && /Android/i.test(navigator.userAgent) && new URLSearchParams(location.search).has('code')
   && !sessionStorage.getItem('trifle_web_login');
 if (handBack) {
   const url = AUTH_REDIRECT + location.search;
