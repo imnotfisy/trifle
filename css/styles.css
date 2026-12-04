@@ -624,3 +624,35 @@ html { scroll-behavior: smooth; }
 /* .btn sets position:relative later in the cascade, which un-fixed the Preview button */
 .btn.fab { position: fixed; }
 .preview-col.open ~ .fab { display: none; }
+#dash:not([data-tab="links"]):not([data-tab="appearance"]) .fab { display: none !important; }
+
+/* =========================================================
+   Banner (cover photo across the top of a profile)
+   ========================================================= */
+.pf[data-cover=short] { --ch: 120px; } .pf[data-cover=medium] { --ch: 170px; } .pf[data-cover=tall] { --ch: 240px; }
+.pf[data-cover] .pf-inner { padding-top: calc((var(--ch) - 52px) * var(--u, 1)); }
+.pf-cover { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--ch) * var(--u, 1)); overflow: hidden; border-radius: 0 0 26px 26px; background: color-mix(in srgb, var(--pf-text) 10%, transparent); }
+.pf-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf[data-cover] .pf-head { position: relative; z-index: 1; }
+.pf[data-cover] .pf-share { z-index: 2; background: rgba(255, 255, 255, .92); color: #111; border-color: transparent; }
+.pf[data-anim=on] .pf-cover { animation: cover-in .8s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes cover-in { from { opacity: 0; transform: translateY(-16px); } }
+
+/* =========================================================
+   Layout customisation (theme.layout / theme.banner -> CSS variables set in profile.js)
+   ========================================================= */
+.pf .pf-inner { max-width: calc(var(--pf-w, 580px) * var(--u, 1)); padding-top: calc(var(--pf-top, 64px) * var(--u, 1)); }
+.phone .pf .pf-inner { padding-top: calc(var(--pf-top, 64px) - 16px); }
+.pf .pf-head { text-align: var(--pf-ta, center); justify-items: var(--pf-ji, center); }
+.pf .pf-socials { justify-content: var(--pf-jc, center); margin-left: -6px; margin-right: -6px; }
+.pf[data-cover] .pf-socials, .pf .pf-head { }
+.pf .pf-avatar { width: calc(var(--pf-av, 96px) * var(--u, 1)); height: calc(var(--pf-av, 96px) * var(--u, 1)); }
+.pf .pf-initial { font-size: calc(var(--pf-av, 96px) * .42 * var(--u, 1)); }
+.pf .pf-head h1 { font-size: calc(var(--pf-name, 24px) * var(--u, 1)); }
+.pf .pf-link { min-height: calc(var(--pf-lh, 58px) * var(--u, 1)); margin-bottom: calc(var(--pf-gap, 14px) * var(--u, 1)); }
+.phone .pf .pf-link { min-height: calc(var(--pf-lh, 58px) * .9); margin-bottom: calc(var(--pf-gap, 14px) * .8); }
+.pf[data-cover] .pf-inner, .phone .pf[data-cover] .pf-inner { padding-top: calc((var(--pf-ch, 170px) - var(--pf-av, 96px) * var(--pf-ov, .5)) * var(--u, 1)); }
+.pf .pf-cover { height: calc(var(--pf-ch, 170px) * var(--u, 1)); border-radius: 0 0 var(--pf-cr, 26px) var(--pf-cr, 26px); }
+.pf .pf-cover img { object-position: var(--pf-cx, 50%) var(--pf-cy, 50%); }
+.pf .pf-cover[data-fade] { border-radius: 0; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.reset-row { display: flex; justify-content: flex-end; margin-top: 4px; }

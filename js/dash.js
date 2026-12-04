@@ -1,6 +1,6 @@
 import { api, isDemo } from './api.js';
 import { $, $$, esc, normalizeUrl, safeImg, debounce, toast, contrastColor, resizeImage, fmt, openModal, closeModal, copyText, validUsername } from './util.js';
-import { PRESETS, FONTS, PATTERNS, BTN_STYLES, RADII, AVATARS, resolveTheme, deepClone } from './themes.js';
+import { PRESETS, FONTS, PATTERNS, BTN_STYLES, RADII, AVATARS, ALIGNS, BANNER_HEIGHTS, resolveTheme, deepClone } from './themes.js';
 import { profileHTML, bgFill, SOCIALS, socIcon, embedInfo, schedState } from './profile.js';
 import { I, LOGO } from './icons.js';
 import { openShare, profileUrl, qrInto, downloadQR } from './app.js';
@@ -156,6 +156,7 @@ function mountDash() {
     <input type="file" id="file-avatar" accept="image/*" hidden>
     <input type="file" id="file-thumb" accept="image/*" hidden>
     <input type="file" id="file-bg" accept="image/*" hidden>
+    <input type="file" id="file-banner" accept="image/*" hidden>
   </div>`;
   pageIn();
   setBadgeHandler(paintBadge);
@@ -199,6 +200,7 @@ function renderTab(enter = false) {
     el.classList.add('tab-in');
   }
   $('.dash-body').classList.toggle('wide', S.tab === 'analytics');
+  $('#dash').dataset.tab = S.tab;
   if (S.tab === 'analytics') loadStats();
   if (S.tab === 'friends') mountFriends();
   if (S.tab === 'settings') qrInto($('#qr-box'), profileUrl(S.profile.username));
@@ -320,7 +322,7 @@ async function addLink(type) {
 /* ---------- Appearance tab ---------- */
 const cf = (label, path, val) => `<label class="cf"><input type="color" data-t="${path}" value="${hex6(val)}" aria-label="${label}"><span>${label}</span><code>${hex6(val)}</code></label>`;
 const chips = (path, opts, cur, extra = '') => `<div class="chips">${opts.map((o) => `<button class="chip ${extra} ${cur === o ? 'on' : ''}" data-action="chip" data-t="${path}" data-v="${esc(o)}" ${extra === 'font' ? `style="font-family:'${o}'"` : ''}>${esc(o)}</button>`).join('')}</div>`;
-const range = (label, path, v, min, max, step, unit = '') => `<label class="range"><span>${label}</span><input type="range" data-t="${path}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${v}${unit}</output></label>`;
+const range = (label, path, v, min, max, step, unit = '') => `<label class="range"><span>${label}</span><input type="range" data-t="${path}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${v}${unit}</output></label>`;
 const toggle = (path, on, title, sub) => `<label class="trow"><span>${title}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-t="${path}" ${on ? 'checked' : ''}><i></i></span></label>`;
 function presetTile(p, cur) {
   const th = p.theme, c = th.button.color, r = { pill: '99px', round: '6px', square: '2px' }[th.button.radius];
@@ -343,6 +345,17 @@ function tabAppearance() {
         <div class="colors">${cf('Fallback colour', 'bg.color', bg.color)}</div>` : ''}
     </div>
     <div class="fgroup"><span class="lbl">Pattern overlay</span>${chips('bg.pattern', PATTERNS, bg.pattern)}</div></section>
+
+  <section class="card"><div class="card-h"><h3>Banner <small>a cover photo across the top</small></h3></div>
+    <div class="fgroup"><div class="row-actions"><button class="btn sm" data-action="pick-banner">${I.image} ${t.banner.image ? 'Replace banner' : 'Upload banner'}</button>${t.banner.image ? `<button class="btn sm ghost" data-action="clear-banner">Remove</button>` : ''}</div>
+      <label class="lbl">…or paste an image URL<input class="inp" data-t="banner.image" placeholder="https://…" value="${esc(t.banner.image && t.banner.image.startsWith('data:') ? '' : t.banner.image)}"></label></div>
+    ${t.banner.image ? `<div class="fgroup">${range('Height', 'banner.px', t.banner.px > 0 ? t.banner.px : ({ short: 120, medium: 170, tall: 240 }[t.banner.height] || 170), 60, 420, 5, 'px')}${range('Focus ←→', 'banner.x', t.banner.x, 0, 100, 1, '%')}${range('Focus ↑↓', 'banner.y', t.banner.y, 0, 100, 1, '%')}${range('Corners', 'banner.round', t.banner.round, 0, 60, 1, 'px')}${range('Photo overlap', 'banner.overlap', t.banner.overlap, 0, 100, 5, '%')}</div><div class="fgroup">${toggle('banner.fade', t.banner.fade, 'Fade into background', 'Softens the bottom edge of the banner')}</div>` : ''}</section>
+
+  <section class="card"><div class="card-h"><h3>Layout <small>move and resize things</small></h3></div>
+    <div class="fgroup"><span class="lbl">Profile alignment</span>${chips('layout.align', ALIGNS, t.layout.align)}</div>
+    <div class="fgroup">${range('Photo size', 'layout.avatarSize', t.layout.avatarSize, 48, 200, 2, 'px')}${range('Name size', 'layout.nameSize', t.layout.nameSize, 16, 48, 1, 'px')}${range('Top space', 'layout.top', t.layout.top, 0, 160, 4, 'px')}</div>
+    <div class="fgroup">${range('Page width', 'layout.width', t.layout.width, 360, 820, 10, 'px')}${range('Link height', 'layout.linkHeight', t.layout.linkHeight, 40, 110, 2, 'px')}${range('Link spacing', 'layout.gap', t.layout.gap, 4, 32, 1, 'px')}</div>
+    <div class="reset-row"><button class="btn sm ghost" data-action="reset-layout">Reset layout</button></div></section>
 
   <section class="card"><div class="card-h"><h3>Buttons</h3></div>
     <div class="fgroup"><span class="lbl">Style</span>${chips('button.style', BTN_STYLES, b.style)}</div>
@@ -513,17 +526,20 @@ const A = {
   'clear-sched'(el, card) { saveLink(card.dataset.id, { starts_at: null, ends_at: null }); replaceCard(card.dataset.id); },
   'pick-avatar'() { $('#file-avatar').click(); },
   'pick-bg'() { $('#file-bg').click(); },
+  'reset-layout'() { const t = S.profile.theme; t.layout = deepClone(resolveTheme({}).layout); const bn = t.banner; Object.assign(bn, { px: 0, x: 50, y: 50, round: 26, fade: false, overlap: 50 }); saveProfile({ theme: t }); renderTab(); },
+  'pick-banner'() { $('#file-banner').click(); },
+  'clear-banner'() { S.profile.theme.banner.image = ''; saveProfile({ theme: S.profile.theme }); renderTab(); },
   'clear-bg'() { S.profile.theme.bg.image = ''; saveProfile({ theme: S.profile.theme }); renderTab(); },
   'add-social'() {},
   'del-social'(el) { S.profile.socials.splice(+el.dataset.i, 1); saveProfile({ socials: S.profile.socials }); renderTab(); },
   preset(el) {
-    const p = PRESETS.find((x) => x.id === el.dataset.id), keep = S.profile.theme.hideBadge;
-    S.profile.theme = { ...deepClone(p.theme), hideBadge: keep };
+    const p = PRESETS.find((x) => x.id === el.dataset.id), keep = S.profile.theme.hideBadge, banner = S.profile.theme.banner, layout = S.profile.theme.layout;
+    S.profile.theme = { ...deepClone(p.theme), hideBadge: keep, banner, layout };
     fadeNext = true; bump();
     saveProfile({ theme: S.profile.theme }); renderTab();
   },
   chip(el) {
-    const t = S.profile.theme; setPath(t, el.dataset.t, el.dataset.v); t.preset = '';
+    const t = S.profile.theme; setPath(t, el.dataset.t, el.dataset.v); if (!/^(layout|banner)./.test(el.dataset.t)) t.preset = '';
     fadeNext = true;
     saveProfile({ theme: t }); renderTab();
   },
@@ -559,13 +575,16 @@ document.addEventListener('click', (e) => {
   if (fn) fn(el, el.closest('.lcard'), e);
 });
 
+// Show/hide the banner height options once a banner URL has been entered.
+document.addEventListener('change', (e) => { if (e.target.dataset?.t === 'banner.image') renderTab(); });
+
 function onTheme(el) {
   const t = S.profile.theme, path = el.dataset.t;
   const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? parseFloat(el.value) : el.value;
-  setPath(t, path, v); t.preset = '';
+  setPath(t, path, v); if (!/^(layout|banner)./.test(path)) t.preset = '';
   if (path === 'button.color') { const tc = contrastColor(v); t.button.text = tc; const o = $('[data-t="button.text"]'); if (o) { o.value = tc; o.closest('.cf').querySelector('code').textContent = tc; } }
   if (el.type === 'color') el.closest('.cf').querySelector('code').textContent = v;
-  if (el.type === 'range') el.nextElementSibling.textContent = v + (path === 'bg.angle' ? '°' : path === 'bg.blur' ? 'px' : '');
+  if (el.type === 'range') el.nextElementSibling.textContent = v + (el.dataset.u || '');
   $$('.preset.on').forEach((x) => x.classList.remove('on'));
   saveProfile({ theme: t });
 }
@@ -610,6 +629,9 @@ document.addEventListener('change', async (e) => {
   } else if (el.id === 'file-thumb') {
     const url = await uploadFile(el.files[0], 'thumb', 640); el.value = '';
     if (url && thumbTarget && getLink(thumbTarget)) { saveLink(thumbTarget, { thumbnail: url, icon: null }); replaceCard(thumbTarget); }
+  } else if (el.id === 'file-banner') {
+    const url = await uploadFile(el.files[0], 'bg', 1600); el.value = '';
+    if (url) { const t = S.profile.theme; t.banner.image = url; saveProfile({ theme: t }); renderTab(); }
   } else if (el.id === 'file-bg') {
     const url = await uploadFile(el.files[0], 'bg', 1600); el.value = '';
     if (url) { const t = S.profile.theme; t.bg.image = url; t.bg.type = 'image'; t.preset = ''; saveProfile({ theme: t }); renderTab(); }

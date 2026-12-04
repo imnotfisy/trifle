@@ -111,6 +111,8 @@ export function profileHTML(p, links, { preview = false, badgeHref = './' } = {}
   const t = mergeTheme(p.theme);
   const font = FONTS.includes(t.font) ? t.font : 'Inter';
   const radius = { pill: ['999px', '22px', '50%'], round: ['14px', '14px', '10px'], square: ['2px', '2px', '2px'] }[t.button.radius] || ['999px', '22px', '50%'];
+  const L = t.layout, al = ['left', 'center', 'right'].includes(L.align) ? L.align : 'center';
+  const chPx = t.banner.px > 0 ? clamp(t.banner.px, 60, 420, 170) : { short: 120, medium: 170, tall: 240 }[t.banner.height] || 170;
   const vars = [
     `--pf-text:${cssColor(t.text, '#111111')}`,
     `--pf-btn:${cssColor(t.button.color, '#111111')}`,
@@ -120,10 +122,16 @@ export function profileHTML(p, links, { preview = false, badgeHref = './' } = {}
     `--pf-bgfill:${bgFill(t.bg)}`,
     `--pf-dim:${clamp(t.bg.dim, 0, 0.8, 0.25)}`,
     `--pf-blur:${clamp(t.bg.blur, 0, 20, 0)}px`,
+    `--pf-ta:${al}`, `--pf-ji:${{ left: 'start', center: 'center', right: 'end' }[al]}`, `--pf-jc:${{ left: 'flex-start', center: 'center', right: 'flex-end' }[al]}`,
+    `--pf-av:${clamp(L.avatarSize, 48, 200, 96)}px`, `--pf-name:${clamp(L.nameSize, 16, 48, 24)}px`, `--pf-w:${clamp(L.width, 360, 820, 580)}px`,
+    `--pf-gap:${clamp(L.gap, 4, 32, 14)}px`, `--pf-lh:${clamp(L.linkHeight, 40, 110, 58)}px`, `--pf-top:${clamp(L.top, 0, 160, 64)}px`,
+    `--pf-ch:${chPx}px`, `--pf-ov:${clamp(t.banner.overlap, 0, 100, 50) / 100}`, `--pf-cx:${clamp(t.banner.x, 0, 100, 50)}%`, `--pf-cy:${clamp(t.banner.y, 0, 100, 50)}%`, `--pf-cr:${clamp(t.banner.round, 0, 60, 26)}px`,
   ].join(';');
   const bgImg = t.bg.type === 'image' ? safeImg(t.bg.image) : '';
   const pattern = ['dots', 'grid', 'stripes'].includes(t.bg.pattern) ? t.bg.pattern : 'none';
 
+  const cover = safeImg(t.banner.image);
+  const coverH = ['short', 'medium', 'tall'].includes(t.banner.height) ? t.banner.height : 'medium';
   const initial = (p.display_name || p.username || '?').trim().charAt(0).toUpperCase();
   const av = safeImg(p.avatar_url);
   const avatar = av ? `<img class="pf-avatar" src="${esc(av)}" alt="${esc(p.display_name || p.username)}">` : `<div class="pf-avatar pf-initial" aria-hidden="true">${esc(initial)}</div>`;
@@ -138,9 +146,10 @@ export function profileHTML(p, links, { preview = false, badgeHref = './' } = {}
   const blocks = links.filter(isVisible).map((l) => linkBlock(l, n++, t, preview)).join('');
   const empty = blocks ? '' : `<p class="pf-empty">No links yet.</p>`;
 
-  return `<div class="pf" style="${vars}" data-bg="${esc(t.bg.type)}" data-btn="${esc(t.button.style)}" data-avatar="${esc(t.avatar)}" data-anim="${preview || !t.anim ? 'off' : 'on'}">
+  return `<div class="pf" style="${vars}" data-bg="${esc(t.bg.type)}" data-btn="${esc(t.button.style)}" data-avatar="${esc(t.avatar)}"${cover ? ` data-cover="${coverH}"` : ''} data-anim="${preview || !t.anim ? 'off' : 'on'}">
     <div class="pf-bg" data-pat="${pattern}">${bgImg ? `<img src="${esc(bgImg)}" alt=""><i class="pf-dimmer"></i>` : ''}</div>
     <div class="pf-inner">
+      ${cover ? `<div class="pf-cover"${t.banner.fade ? ' data-fade' : ''}><img src="${esc(cover)}" alt=""></div>` : ''}
       ${preview ? '' : `<button class="pf-share" data-action="share" aria-label="Share this page">${I.share}</button>`}
       <header class="pf-head pf-item" style="--i:0">
         ${avatar}

@@ -7,12 +7,14 @@ const D = {
   button: { style: 'fill', radius: 'pill', color: '#2a1620', text: '#ffffff' },
   font: 'Inter',
   avatar: 'circle',
+  banner: { image: '', height: 'medium', px: 0, x: 50, y: 50, round: 26, fade: false, overlap: 50 },
+  layout: { align: 'center', avatarSize: 96, nameSize: 24, width: 580, gap: 14, linkHeight: 58, top: 64 },
   hideBadge: false,
   anim: true,
 };
 
 export function mergeTheme(t = {}) {
-  return { ...D, ...t, bg: { ...D.bg, ...(t.bg || {}) }, button: { ...D.button, ...(t.button || {}) } };
+  return { ...D, ...t, bg: { ...D.bg, ...(t.bg || {}) }, button: { ...D.button, ...(t.button || {}) }, banner: { ...D.banner, ...(t.banner || {}) }, layout: { ...D.layout, ...(t.layout || {}) } };
 }
 export const deepClone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -45,3 +47,5 @@ export const PATTERNS = ['none', 'dots', 'grid', 'stripes'];
 export const BTN_STYLES = ['fill', 'outline', 'soft', 'hard', 'glass'];
 export const RADII = ['pill', 'round', 'square'];
 export const AVATARS = ['circle', 'round', 'square'];
+export const ALIGNS = ['left', 'center', 'right'];
+export const BANNER_HEIGHTS = ['short', 'medium', 'tall'];
