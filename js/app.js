@@ -336,6 +336,7 @@ async function boot() {
     onAuthUrl: async (url) => { try { await api.handleAuthUrl(url); haptic('success'); } catch (e) { toast(e.message, 'err'); } },
     onBack() {
       if ($('.modal')) return closeModal();
+      if ($('#preview-col.open')) return $('#preview-col').classList.remove('open');
       const r = parseRoute();
       if (r.name === 'edit' && r.sub && r.sub !== 'links') location.hash = '#/edit/links';
       else if (r.name === 'profile' && history.length > 1) history.back();

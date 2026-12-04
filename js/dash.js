@@ -146,7 +146,7 @@ function mountDash() {
     </div></header>
     <div class="dash-body">
       <main class="pane" id="tabpane"></main>
-      <aside class="preview-col" id="preview-col"><div class="sticky">
+      <aside class="preview-col" id="preview-col"><button class="pv-close" data-action="toggle-preview" aria-label="Close preview">${I.x}</button><div class="sticky">
         <div class="phone"><div class="phone-screen" id="preview"></div></div>
         <span class="hint">Live preview</span>
       </div></aside>
