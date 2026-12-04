@@ -14,10 +14,9 @@ const handBack = !isNative && new URLSearchParams(location.search).has('code')
   && !Object.keys(localStorage).some((k) => k.includes('code-verifier'));
 if (handBack) {
   const url = AUTH_REDIRECT + location.search;
-  document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('app').innerHTML = '<div class="pf-nf"><h1>Signed in ✓</h1><p>Opening the Trifle app…</p><a class="btn primary" href="' + url.replace(/"/g, '&quot;') + '">Open Trifle app</a></div>';
-  });
-  location.replace(url);
+  const show = () => { const app = document.getElementById('app'); if (app) app.innerHTML = '<div class="pf-nf"><h1>Signed in ✓</h1><p>Opening the Trifle app…</p><a class="btn primary" href="' + url.replace(/"/g, '&quot;') + '">Open Trifle app</a></div>'; };
+  show(); document.addEventListener('DOMContentLoaded', show); setTimeout(show, 300);
+  setTimeout(() => { location.href = url; }, 150);
 }
 
 let user = null;
