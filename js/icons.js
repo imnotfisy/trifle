@@ -28,6 +28,9 @@ export const I = {
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   bolt: svg('<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>'),
   type: svg('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
+  users: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500"/><circle cx="17.500" cy="9" r="2.500"/><path d="M17 14.200c2.400.2 4 1.800 4.500 4.800"/>'),
+  search: svg('<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/>'),
+  back: svg('<path d="M15 5 8 12l7 7"/>', 2.2),
   heart: svg('<path d="M12 20s-7-4.4-9-9.2A5 5 0 0 1 12 7a5 5 0 0 1 9 3.8C19 15.600 12 20 12 20z"/>'),
 };
 

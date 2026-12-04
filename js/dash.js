@@ -5,17 +5,62 @@ import { profileHTML, bgFill, SOCIALS, socIcon, embedInfo, schedState } from './
 import { I, LOGO } from './icons.js';
 import { openShare, profileUrl, qrInto, downloadQR } from './app.js';
 import { pageIn, flip, collapse, countUp, confetti, reduced } from './motion.js';
+import { tabFriendsHTML, mountFriends, refresh as refreshFriends, setBadgeHandler, resetFriends, incomingCount } from './friends.js';
 
 const TABS = [
   { id: 'links', label: 'Links', icon: I.links },
   { id: 'appearance', label: 'Appearance', icon: I.palette },
+  { id: 'friends', label: 'Friends', icon: I.users },
   { id: 'analytics', label: 'Analytics', icon: I.chart },
   { id: 'settings', label: 'Settings', icon: I.gear },
 ];
 const EMOJI = ['🍓', '🛍️', '🎵', '🎬', '📚', '✨', '🎨', '💌', '🎮', '☕', '📷', '🔥', '💼', '🌐', '🎁', '📝', '🏆', '💬', '🎧', '📍', '🧁', '🍰', '🗓️', '💖'];
 
 const S = { user: null, profile: null, links: [], tab: 'links', open: {}, addMenu: false, stats: null, range: 30, statsLoading: false, statsErr: '' };
-export function resetDash() { S.profile = null; S.links = []; S.stats = null; S.open = {}; }
+export function resetDash() {
+  S.profile = null; S.links = []; S.stats = null; S.open = {};
+  unsub?.(); unsub = null; resetFriends();
+}
+
+/* ---------- cross-device sync ---------- */
+let unsub = null;
+const hasPending = () => inflight || Object.keys(pendP).length || Object.keys(pendL).length;
+const editing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#tabpane'); };
+const snap = () => JSON.stringify([S.profile, S.links], (k, v) => (k === 'updated_at' ? undefined : v));
+
+function paintBadge(n = incomingCount()) {
+  $$('#tabs a[href="#/edit/friends"]').forEach((a) => {
+    let b = $('.badge', a);
+    if (!n) { b?.remove(); return; }
+    if (!b) { b = document.createElement('b'); b.className = 'badge'; a.appendChild(b); }
+    b.textContent = n > 9 ? '9+' : n;
+  });
+  moveInd();
+}
+
+// Pull remote changes (another device, another tab) into the open dashboard without clobbering local edits.
+const syncFriends = debounce(() => { if (S.profile) refreshFriends({ quiet: true }); }, 400);
+const syncData = debounce(async () => {
+  if (!S.profile) return;
+  if (hasPending() || editing()) { syncAgain = true; return; }
+  try {
+    const before = snap();
+    const [p, l] = await Promise.all([api.getMyProfile(), api.getMyLinks()]);
+    if (hasPending() || editing()) { syncAgain = true; return; }
+    p.theme = resolveTheme(p.theme); p.socials = Array.isArray(p.socials) ? p.socials : []; p.bio ||= ''; p.display_name ||= '';
+    const prevP = S.profile, prevL = S.links;
+    S.profile = p; S.links = l;
+    if (snap() === before) return;
+    if (p.username !== prevP.username) paintTop();
+    if (S.tab === 'links' || S.tab === 'appearance' || S.tab === 'settings') { fadeNext = true; renderTab(); }
+    else renderPreview();
+    toast('Synced from another device');
+  } catch { /* offline: the next event or reconnect will retry */ }
+}, 600);
+let syncAgain = false;
+setInterval(() => { if (syncAgain && !hasPending() && !editing()) { syncAgain = false; syncData(); } }, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.profile) { syncData(); syncFriends(); } });
+window.addEventListener('online', () => { if (S.profile) { syncData(); syncFriends(); } });
 
 const getLink = (id) => S.links.find((l) => l.id === id);
 const shortUrl = () => profileUrl(S.profile.username).replace(/^https?:\/\//, '');
@@ -113,8 +158,15 @@ function mountDash() {
     <input type="file" id="file-bg" accept="image/*" hidden>
   </div>`;
   pageIn();
+  setBadgeHandler(paintBadge);
   paintTop(); paintTabs(); renderTab(true);
+  startSync();
   document.fonts?.ready.then(moveInd);
+}
+function startSync() {
+  unsub?.();
+  unsub = api.subscribe?.((ev) => (ev?.table === 'friendships' ? syncFriends() : syncData())) || null;
+  refreshFriends({ quiet: true });
 }
 function paintTop() {
   $('#urlpill').textContent = shortUrl();
@@ -137,7 +189,7 @@ window.addEventListener('resize', moveInd);
 function renderTab(enter = false) {
   const el = $('#tabpane'); if (!el) return;
   el.classList.remove('tab-in');
-  el.innerHTML = { links: tabLinks, appearance: tabAppearance, analytics: tabAnalytics, settings: tabSettings }[S.tab]();
+  el.innerHTML = { links: tabLinks, appearance: tabAppearance, friends: tabFriendsHTML, analytics: tabAnalytics, settings: tabSettings }[S.tab]();
   if (enter && !reduced()) {
     let n = 0;
     [...el.children].forEach((c) => {
@@ -148,6 +200,7 @@ function renderTab(enter = false) {
   }
   $('.dash-body').classList.toggle('wide', S.tab === 'analytics');
   if (S.tab === 'analytics') loadStats();
+  if (S.tab === 'friends') mountFriends();
   if (S.tab === 'settings') qrInto($('#qr-box'), profileUrl(S.profile.username));
   renderPreview();
 }

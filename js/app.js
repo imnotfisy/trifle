@@ -6,12 +6,13 @@ import { profileHTML } from './profile.js';
 import { I, LOGO } from './icons.js';
 import { viewDash, resetDash } from './dash.js';
 import { pageIn, reveal, tilt, splitWords, reduced } from './motion.js';
+import { isNative, LIVE_URL, initNative, hideSplash, exitApp, haptic } from './native.js';
 
 let user = null;
 let heroTimer = null;
 
 /* ---------- helpers ---------- */
-export const siteBase = () => CONFIG.PUBLIC_URL || location.origin + location.pathname;
+export const siteBase = () => CONFIG.PUBLIC_URL || (isNative ? LIVE_URL : location.origin + location.pathname);
 export const profileUrl = (username) => `${siteBase()}#/@${username}`;
 const siteHost = () => { try { return new URL(siteBase()).host; } catch { return location.host; } };
 
@@ -92,6 +93,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'dl-qr') downloadQR(m.dataset.url, m.dataset.name);
   else if (a === 'native-share') navigator.share({ title: 'Trifle', url: m.dataset.url }).catch(() => {});
   else if (a === 'share') { const pf = el.closest('.pf-page')?.dataset; if (pf) openShare(profileUrl(pf.username), '@' + pf.username); }
+  else if (a === 'back') { if (history.length > 1) history.back(); else location.hash = user ? '#/edit/friends' : '#/'; }
   else if (a === 'google') login(el);
   else if (a === 'demo-login') { await api.signInDemo(); location.hash = '#/edit'; }
   else if (a === 'sign-out') { await api.signOut(); resetDash(); location.hash = '#/'; toast('Signed out'); }
@@ -122,6 +124,8 @@ async function route() {
   if (r.name === 'profile') return viewProfile(r.u);
   if (r.name === 'login') return user ? (location.hash = '#/edit') : viewLogin();
   if (r.name === 'edit') return user ? viewDash(user, r.sub) : (location.hash = '#/login');
+  // The app has no marketing page: go straight to sign-in or the dashboard.
+  if (isNative) return (location.hash = user ? '#/edit' : '#/login');
   viewHome();
 }
 
@@ -284,7 +288,7 @@ async function viewProfile(username) {
   }
   const { profile, links } = res;
   setMeta(profile.seo_title || `${profile.display_name || '@' + profile.username} — Trifle`, profile.seo_description || profile.bio || '');
-  mount(`<div class="pf-page" data-username="${esc(profile.username)}">${profileHTML(profile, links)}</div>`, { page: 'pf-root' });
+  mount(`<div class="pf-page" data-username="${esc(profile.username)}">${isNative ? `<button class="back-btn" data-action="back" aria-label="Back">${I.back}</button>` : ''}${profileHTML(profile, links)}</div>`, { page: 'pf-root' });
 
   // views: not for the owner, once per tab session
   const key = 'trifle_v_' + profile.id;
@@ -316,6 +320,19 @@ async function boot() {
     if (!u && parseRoute().name === 'edit') location.hash = '#/login';
   });
   window.addEventListener('hashchange', route);
-  route();
+  initNative({
+    onAuthUrl: async (url) => { try { await api.handleAuthUrl(url); haptic('success'); } catch (e) { toast(e.message, 'err'); } },
+    onBack() {
+      if ($('.modal')) return closeModal();
+      const r = parseRoute();
+      if (r.name === 'edit' && r.sub && r.sub !== 'links') location.hash = '#/edit/links';
+      else if (r.name === 'profile' && history.length > 1) history.back();
+      else if (r.name === 'profile') location.hash = user ? '#/edit/friends' : '#/login';
+      else exitApp();
+    },
+    onResume: () => window.dispatchEvent(new Event('online')),
+  });
+  await route();
+  hideSplash();
 }
 boot();

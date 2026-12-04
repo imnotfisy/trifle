@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { validUsername } from './util.js';
+import { isNative, Browser, AUTH_REDIRECT } from './native.js';
 
 export const isDemo = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
 
@@ -29,7 +30,7 @@ const supa = {
   async init() {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
-      auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+      auth: { flowType: 'pkce', detectSessionInUrl: !isNative, persistSession: true, autoRefreshToken: true },
     });
     const { data } = await sb.auth.getSession();
     current = mapUser(data.session?.user);
@@ -41,7 +42,25 @@ const supa = {
   },
   user: () => current,
   async signInGoogle() {
+    if (isNative) {
+      // Google refuses embedded WebViews, so sign in through the system browser and come back via a deep link.
+      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true } });
+      fail(error);
+      await Browser.open({ url: data.url });
+      return;
+    }
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+    fail(error);
+  },
+  /** Finish a native sign-in: the deep link carries the PKCE code. */
+  async handleAuthUrl(url) {
+    try { await Browser.close(); } catch { /* already closed */ }
+    const u = new URL(url.replace(AUTH_REDIRECT, 'https://auth.invalid/cb'));
+    const err = u.searchParams.get('error_description') || (u.hash.match(/error_description=([^&]+)/) || [])[1];
+    if (err) throw new Error(decodeURIComponent(err.replace(/\+/g, ' ')));
+    const code = u.searchParams.get('code');
+    if (!code) return;
+    const { error } = await sb.auth.exchangeCodeForSession(code);
     fail(error);
   },
   async signOut() { await sb.auth.signOut(); current = null; emit(null); },
@@ -113,12 +132,48 @@ const supa = {
     await sb.auth.signOut();
     current = null; emit(null);
   },
+
+  /* ---- friends ---- */
+  async listFriendships() {
+    const sel = 'id,requester_id,addressee_id,status,created_at,requester:profiles!friendships_requester_id_fkey(id,username,display_name,avatar_url),addressee:profiles!friendships_addressee_id_fkey(id,username,display_name,avatar_url)';
+    const { data, error } = await sb.from('friendships').select(sel).order('created_at', { ascending: false });
+    fail(error);
+    return (data || []).map(mapFriendship(current.id)).filter((f) => f.other);
+  },
+  async searchProfiles(q) {
+    const s = String(q || '').trim().toLowerCase().replace(/^@/, '').replace(/[%_\\,()*"']/g, '');
+    if (s.length < 2) return [];
+    const { data, error } = await sb.from('profiles').select('id,username,display_name,avatar_url')
+      .or(`username.ilike.${s}%,display_name.ilike.%${s}%`).neq('id', current.id).limit(12);
+    fail(error);
+    return data || [];
+  },
+  async requestFriend(userId) { const { data, error } = await sb.rpc('request_friend', { p_target: userId }); fail(error); return data; },
+  async respondFriend(userId, accept) { const { error } = await sb.rpc('respond_friend', { p_other: userId, p_accept: !!accept }); fail(error); },
+  async removeFriend(userId) { const { error } = await sb.rpc('remove_friend', { p_other: userId }); fail(error); },
+
+  /* ---- realtime: hear about changes from other devices and friends ---- */
+  subscribe(onChange) {
+    const uid = current.id;
+    const ch = sb.channel('trifle-sync-' + uid)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, (p) => onChange({ table: 'friendships', type: p.eventType }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'links', filter: `user_id=eq.${uid}` }, (p) => onChange({ table: 'links', type: p.eventType }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${uid}` }, (p) => onChange({ table: 'profiles', type: p.eventType }))
+      .subscribe();
+    return () => { sb.removeChannel(ch); };
+  },
+};
+
+/** Shape a friendships row as { id, status, direction: 'in'|'out'|..., other: profile }. */
+const mapFriendship = (me) => (r) => {
+  const mine = r.requester_id === me;
+  return { id: r.id, status: r.status, direction: mine ? 'out' : 'in', created_at: r.created_at, other: mine ? r.addressee : r.requester };
 };
 
 /* ===================================================================
    Demo backend (localStorage) — same interface, no server needed
    =================================================================== */
-const KEY = 'trifle_demo_v2';
+const KEY = 'trifle_demo_v3';
 let db = null;
 let dcur = null;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* quota */ } };
@@ -166,6 +221,15 @@ function seedDb() {
     stats: { 'demo-user': { daily } },
     extra: [
       sample('u-kairo', 'kairo', 'Kairo', 'Beats, mixes, late-night sets', { preset: 'midnight', bg: { type: 'solid', color: '#0f1020', pattern: 'dots' }, text: '#f3f0ff', button: { style: 'fill', radius: 'round', color: '#8b7bff', text: '#ffffff' }, font: 'Space Grotesk' }, [{ title: 'New EP out now', url: 'https://example.com/ep', icon: '🎧' }, { title: 'Tour dates', url: 'https://example.com/tour', icon: '📍' }]),
+      sample('u-sol', 'sol.draws', 'Sol', 'Comics, sketches and snacks', { preset: 'candy' }, [{ title: 'Read the comic', url: 'https://example.com/comic', icon: '📚' }]),
+      sample('u-juno', 'juno', 'Juno Park', 'Plants, pots and the occasional recipe', { preset: 'mint' }, [{ title: 'Plant care guides', url: 'https://example.com/plants', icon: '🌿' }]),
+      sample('u-rae', 'raeofsun', 'Rae', 'Streaming most evenings', { preset: 'sunset' }, [{ title: 'Watch live', url: 'https://example.com/live', icon: '🎮' }]),
+    ],
+    // Demo friends: sol is already a friend, kairo has sent you a request, you've asked juno.
+    friendships: [
+      { id: rid(), requester_id: 'demo-user', addressee_id: 'u-sol', status: 'accepted', created_at: iso(-12) },
+      { id: rid(), requester_id: 'u-kairo', addressee_id: 'demo-user', status: 'pending', created_at: iso(-1) },
+      { id: rid(), requester_id: 'demo-user', addressee_id: 'u-juno', status: 'pending', created_at: iso(-2) },
     ],
   };
 }
@@ -186,6 +250,7 @@ const demo = {
   },
   user: () => dcur,
   async signInGoogle() { return demo.signInDemo(); },
+  async handleAuthUrl() {},
   async signInDemo() {
     dcur = { id: 'demo-user', email: 'demo@trifle.local', name: 'Mira Okafor', avatar: '' };
     db.session = dcur; save(); emit(dcur);
@@ -254,9 +319,65 @@ const demo = {
   },
   async deleteAccount() {
     delete db.profiles[dcur.id]; db.links = db.links.filter((l) => l.user_id !== dcur.id);
+    db.friendships = db.friendships.filter((f) => f.requester_id !== dcur.id && f.addressee_id !== dcur.id);
     dcur = null; db.session = null; save(); emit(null);
   },
   reset() { localStorage.removeItem(KEY); },
+
+  /* ---- friends ---- */
+  async listFriendships() {
+    await delay(80);
+    const by = Object.fromEntries(allProfiles().map((p) => [p.id, p]));
+    const pub = (p) => p && { id: p.id, username: p.username, display_name: p.display_name, avatar_url: p.avatar_url };
+    return db.friendships
+      .filter((f) => f.requester_id === dcur.id || f.addressee_id === dcur.id)
+      .map((f) => mapFriendship(dcur.id)({ ...f, requester: pub(by[f.requester_id]), addressee: pub(by[f.addressee_id]) }))
+      .filter((f) => f.other)
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  },
+  async searchProfiles(q) {
+    await delay(120);
+    const s = String(q || '').trim().toLowerCase().replace(/^@/, '');
+    if (s.length < 2) return [];
+    return allProfiles()
+      .filter((p) => p.id !== dcur.id && (p.username.startsWith(s) || (p.display_name || '').toLowerCase().includes(s)))
+      .slice(0, 12).map((p) => ({ id: p.id, username: p.username, display_name: p.display_name, avatar_url: p.avatar_url }));
+  },
+  async requestFriend(userId) {
+    await delay(80);
+    if (userId === dcur.id) throw new Error('You can’t add yourself.');
+    const f = db.friendships.find((x) => (x.requester_id === dcur.id && x.addressee_id === userId) || (x.requester_id === userId && x.addressee_id === dcur.id));
+    if (f) {
+      if (f.status === 'accepted') return 'friends';
+      if (f.requester_id === dcur.id) return 'pending';
+      f.status = 'accepted'; save(); return 'accepted';
+    }
+    db.friendships.push({ id: rid(), requester_id: dcur.id, addressee_id: userId, status: 'pending', created_at: new Date().toISOString() });
+    save(); return 'pending';
+  },
+  async respondFriend(userId, accept) {
+    await delay(80);
+    const f = db.friendships.find((x) => x.requester_id === userId && x.addressee_id === dcur.id && x.status === 'pending');
+    if (!f) return;
+    if (accept) f.status = 'accepted'; else db.friendships = db.friendships.filter((x) => x !== f);
+    save();
+  },
+  async removeFriend(userId) {
+    await delay(60);
+    db.friendships = db.friendships.filter((x) => !((x.requester_id === dcur.id && x.addressee_id === userId) || (x.requester_id === userId && x.addressee_id === dcur.id)));
+    save();
+  },
+
+  /* Demo "sync": changes made in another browser tab show up here. */
+  subscribe(onChange) {
+    const h = (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try { db = JSON.parse(e.newValue); dcur = db.session; } catch { return; }
+      ['profiles', 'links', 'friendships'].forEach((table) => onChange({ table, type: 'UPDATE' }));
+    };
+    window.addEventListener('storage', h);
+    return () => window.removeEventListener('storage', h);
+  },
 };
 
 export const api = isDemo ? demo : supa;
