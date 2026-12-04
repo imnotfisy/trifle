@@ -137,7 +137,7 @@ export function profileHTML(p, links, { preview = false, badgeHref = './' } = {}
   const blocks = links.filter(isVisible).map((l) => linkBlock(l, n++, t, preview)).join('');
   const empty = blocks ? '' : `<p class="pf-empty">No links yet.</p>`;
 
-  return `<div class="pf" style="${vars}" data-btn="${esc(t.button.style)}" data-avatar="${esc(t.avatar)}" data-anim="${preview || !t.anim ? 'off' : 'on'}">
+  return `<div class="pf" style="${vars}" data-bg="${esc(t.bg.type)}" data-btn="${esc(t.button.style)}" data-avatar="${esc(t.avatar)}" data-anim="${preview || !t.anim ? 'off' : 'on'}">
     <div class="pf-bg" data-pat="${pattern}">${bgImg ? `<img src="${esc(bgImg)}" alt=""><i class="pf-dimmer"></i>` : ''}</div>
     <div class="pf-inner">
       ${preview ? '' : `<button class="pf-share" data-action="share" aria-label="Share this page">${I.share}</button>`}

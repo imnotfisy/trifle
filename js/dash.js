@@ -4,6 +4,7 @@ import { PRESETS, FONTS, PATTERNS, BTN_STYLES, RADII, AVATARS, resolveTheme, dee
 import { profileHTML, bgFill, SOCIALS, socIcon, embedInfo, schedState } from './profile.js';
 import { I, LOGO } from './icons.js';
 import { openShare, profileUrl, qrInto, downloadQR } from './app.js';
+import { pageIn, flip, collapse, countUp, confetti, reduced } from './motion.js';
 
 const TABS = [
   { id: 'links', label: 'Links', icon: I.links },
@@ -71,9 +72,10 @@ async function uploadFile(file, kind, max) {
 /* ---------- entry ---------- */
 export async function viewDash(user, tab) {
   S.user = user;
+  const prevTab = S.tab;
   S.tab = TABS.some((t) => t.id === tab) ? tab : 'links';
   if (S.profile && S.profile.id !== user.id) resetDash();
-  if (S.profile && $('#dash')) { paintTabs(); renderTab(); return; }
+  if (S.profile && $('#dash')) { paintTabs(); renderTab(S.tab !== prevTab); return; }
   const app = $('#app'); app.className = '';
   app.innerHTML = '<div class="splash"><div class="spin"></div></div>';
   try { S.profile = await api.getMyProfile(); S.links = await api.getMyLinks(); }
@@ -110,33 +112,66 @@ function mountDash() {
     <input type="file" id="file-thumb" accept="image/*" hidden>
     <input type="file" id="file-bg" accept="image/*" hidden>
   </div>`;
-  paintTop(); paintTabs(); renderTab();
+  pageIn();
+  paintTop(); paintTabs(); renderTab(true);
+  document.fonts?.ready.then(moveInd);
 }
 function paintTop() {
   $('#urlpill').textContent = shortUrl();
   $('#view-page').href = profileUrl(S.profile.username);
 }
 function paintTabs() {
-  $('#tabs').innerHTML = TABS.map((t) => `<a href="#/edit/${t.id}" class="${S.tab === t.id ? 'on' : ''}">${t.icon}<span>${t.label}</span></a>`).join('');
+  const nav = $('#tabs');
+  if (!nav.children.length) nav.innerHTML = '<i class="tab-ind" aria-hidden="true"></i>' + TABS.map((t) => `<a href="#/edit/${t.id}">${t.icon}<span>${t.label}</span></a>`).join('');
+  $$('a', nav).forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/edit/${S.tab}`));
+  moveInd();
 }
-function renderTab() {
+// A sliding pill that follows the active tab.
+function moveInd() {
+  const nav = $('#tabs'), a = nav && $('a.on', nav), ind = nav && $('.tab-ind', nav);
+  if (!a || !ind) return;
+  ind.style.width = a.offsetWidth + 'px';
+  ind.style.transform = `translateX(${a.offsetLeft}px)`;
+}
+window.addEventListener('resize', moveInd);
+function renderTab(enter = false) {
   const el = $('#tabpane'); if (!el) return;
+  el.classList.remove('tab-in');
   el.innerHTML = { links: tabLinks, appearance: tabAppearance, analytics: tabAnalytics, settings: tabSettings }[S.tab]();
+  if (enter && !reduced()) {
+    let n = 0;
+    [...el.children].forEach((c) => {
+      if (c.id === 'links-list') [...c.children].forEach((k) => k.style.setProperty('--n', Math.min(n++, 12)));
+      else c.style.setProperty('--n', Math.min(n++, 12));
+    });
+    el.classList.add('tab-in');
+  }
   $('.dash-body').classList.toggle('wide', S.tab === 'analytics');
   if (S.tab === 'analytics') loadStats();
   if (S.tab === 'settings') qrInto($('#qr-box'), profileUrl(S.profile.username));
   renderPreview();
 }
-let rp;
+let rp, fadeNext = false;
 function renderPreview() {
   cancelAnimationFrame(rp);
   rp = requestAnimationFrame(() => {
     const el = $('#preview'); if (!el) return;
-    const top = el.scrollTop;
-    el.innerHTML = profileHTML(S.profile, S.links, { preview: true, badgeHref: '#' });
-    el.scrollTop = top;
+    const top = el.scrollTop, html = profileHTML(S.profile, S.links, { preview: true, badgeHref: '#' });
+    if (fadeNext && el.firstElementChild && !reduced()) {
+      // Big visual change (theme, background type, button style): crossfade instead of snapping.
+      fadeNext = false;
+      const layer = document.createElement('div');
+      layer.className = 'fade-layer'; layer.innerHTML = html;
+      el.appendChild(layer);
+      requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('in')));
+      setTimeout(() => { if (layer.isConnected) { el.innerHTML = html; el.scrollTop = top; } }, 500);
+      return;
+    }
+    fadeNext = false;
+    el.innerHTML = html; el.scrollTop = top;
   });
 }
+function bump() { const p = $('.phone'); if (!p) return; p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }
 
 /* ---------- Links tab ---------- */
 const avatarHTML = (p) => (safeImg(p.avatar_url) ? `<img src="${esc(safeImg(p.avatar_url))}" alt="Your photo">` : `<span class="avi">${esc((p.display_name || p.username || '?').charAt(0).toUpperCase())}</span>`);
@@ -224,6 +259,7 @@ async function addLink(type) {
     const l = await api.addLink({ type, title: '', url: '', position: pos });
     S.links.push(l); renderTab();
     const t = $(`.lcard[data-id="${CSS.escape(l.id)}"] .lc-title`);
+    t?.closest('.lcard')?.classList.add('pop');
     t?.focus(); t?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -299,8 +335,8 @@ function chartSVG(d) {
   s += '</g><rect id="hv" class="hv" x="0" y="' + T + '" width="' + bw + '" height="' + ih + '" rx="3"/>';
   d.forEach((x, i) => {
     const x0 = L + i * bw + gap / 2;
-    if (x.views) s += `<rect x="${x0}" y="${y(x.views)}" width="${w1}" height="${T + ih - y(x.views)}" rx="${Math.min(3, w1 / 2)}" fill="${COL.views}"/>`;
-    if (x.clicks) s += `<rect x="${x0 + (w1 - w2) / 2}" y="${y(x.clicks)}" width="${w2}" height="${T + ih - y(x.clicks)}" rx="${Math.min(3, w2 / 2)}" fill="${COL.clicks}"/>`;
+    if (x.views) s += `<rect class="bar" style="--i:${i}" x="${x0}" y="${y(x.views)}" width="${w1}" height="${T + ih - y(x.views)}" rx="${Math.min(3, w1 / 2)}" fill="${COL.views}"/>`;
+    if (x.clicks) s += `<rect class="bar" style="--i:${i}" x="${x0 + (w1 - w2) / 2}" y="${y(x.clicks)}" width="${w2}" height="${T + ih - y(x.clicks)}" rx="${Math.min(3, w2 / 2)}" fill="${COL.clicks}"/>`;
   });
   return s + '</svg>';
 }
@@ -312,14 +348,15 @@ function paintStats() {
   const tv = d.reduce((a, x) => a + x.views, 0), tc = d.reduce((a, x) => a + x.clicks, 0), ctr = tv ? ((tc / tv) * 100).toFixed(1) : '0.0';
   const maxL = Math.max(1, ...st.links.map((l) => l.clicks)), maxR = Math.max(1, ...st.referrers.map((r) => r.n));
   el.innerHTML = `${st.sample ? `<p class="hint" style="margin:10px 0">Sample numbers for the demo. In a live Trifle these are your real visitors.</p>` : '<div style="height:12px"></div>'}
-    <div class="tiles"><div class="tile"><small>Views</small><b>${fmt(tv)}</b></div><div class="tile"><small>Clicks</small><b>${fmt(tc)}</b></div><div class="tile"><small>Click rate</small><b>${ctr}%</b></div></div>
+    <div class="tiles"><div class="tile" style="--n:0"><small>Views</small><b data-to="${tv}">${fmt(tv)}</b></div><div class="tile" style="--n:1"><small>Clicks</small><b data-to="${tc}">${fmt(tc)}</b></div><div class="tile" style="--n:2"><small>Click rate</small><b data-to="${ctr}" data-kind="pct">${ctr}%</b></div></div>
     <section class="card" style="margin-top:16px"><div class="legend"><span><i style="background:${COL.views}"></i>Views</span><span><i style="background:${COL.clicks}"></i>Clicks</span></div>
       <div class="chart">${chartSVG(d)}<div class="tip" hidden></div></div>
       <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">View as table</summary><div style="max-height:220px;overflow:auto"><table class="compare" style="width:100%;font-size:13px;box-shadow:none;border:0"><thead><tr><th>Day</th><th>Views</th><th>Clicks</th></tr></thead><tbody>${[...d].reverse().map((x) => `<tr><td>${fmtDay(x.day)}</td><td>${x.views}</td><td>${x.clicks}</td></tr>`).join('')}</tbody></table></div></details></section>
     <div class="cols2" style="margin-top:16px">
-      <section class="card"><div class="card-h"><h3>Top links</h3></div><div class="barlist">${st.links.filter((l) => l.clicks > 0).slice(0, 6).map((l) => `<div class="bl"><div class="l"><span>${esc(l.title || 'Untitled')}</span><span>${fmt(l.clicks)}</span></div><div class="b"><i style="width:${(l.clicks / maxL) * 100}%"></i></div></div>`).join('') || '<p class="hint">No clicks in this period yet.</p>'}</div></section>
-      <section class="card"><div class="card-h"><h3>Where visitors came from</h3></div><div class="barlist">${st.referrers.map((r) => `<div class="bl"><div class="l"><span>${esc(r.ref)}</span><span>${fmt(r.n)}</span></div><div class="b"><i style="width:${(r.n / maxR) * 100}%"></i></div></div>`).join('') || '<p class="hint">No views in this period yet.</p>'}</div></section>
+      <section class="card"><div class="card-h"><h3>Top links</h3></div><div class="barlist">${st.links.filter((l) => l.clicks > 0).slice(0, 6).map((l, k) => `<div class="bl" style="--i:${k}"><div class="l"><span>${esc(l.title || 'Untitled')}</span><span>${fmt(l.clicks)}</span></div><div class="b"><i style="width:${(l.clicks / maxL) * 100}%"></i></div></div>`).join('') || '<p class="hint">No clicks in this period yet.</p>'}</div></section>
+      <section class="card"><div class="card-h"><h3>Where visitors came from</h3></div><div class="barlist">${st.referrers.map((r, k) => `<div class="bl" style="--i:${k}"><div class="l"><span>${esc(r.ref)}</span><span>${fmt(r.n)}</span></div><div class="b"><i style="width:${(r.n / maxR) * 100}%"></i></div></div>`).join('') || '<p class="hint">No views in this period yet.</p>'}</div></section>
     </div>`;
+  $$('[data-to]', el).forEach((b) => countUp(b, b.dataset.to, { fmt: b.dataset.kind === 'pct' ? (n) => n.toFixed(1) + '%' : (n) => fmt(Math.round(n)) }));
   wireChart();
 }
 function wireChart() {
@@ -387,6 +424,7 @@ function onboarding() {
     try {
       const p = await api.updateProfile({ username: un.value.trim().toLowerCase(), display_name: $('#ob-name', m).value.trim(), onboarded: true });
       Object.assign(S.profile, p, { theme: S.profile.theme, socials: S.profile.socials });
+      const r = go.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + r.height / 2);
       sessionStorage.removeItem('trifle_claim'); closeModal(); paintTop(); renderTab(); toast('Your page is live — add some links!');
     } catch (e) { go.disabled = false; toast(e.message, 'err'); }
   });
@@ -409,7 +447,12 @@ const A = {
   async del(el, card) {
     const l = getLink(card.dataset.id);
     if (!confirm(`Delete "${l.title || l.url || 'this item'}"?`)) return;
-    try { await api.deleteLink(l.id); S.links = S.links.filter((x) => x.id !== l.id); renderTab(); } catch (e) { toast(e.message, 'err'); }
+    try {
+      await api.deleteLink(l.id);
+      S.links = S.links.filter((x) => x.id !== l.id);
+      await collapse(card);
+      renderTab();
+    } catch (e) { toast(e.message, 'err'); }
   },
   'set-icon'(el, card) { saveLink(card.dataset.id, { icon: el.dataset.v, thumbnail: null }); replaceCard(card.dataset.id); },
   'clear-icon'(el, card) { saveLink(card.dataset.id, { icon: null, thumbnail: null, featured: false }); replaceCard(card.dataset.id); },
@@ -423,11 +466,12 @@ const A = {
   preset(el) {
     const p = PRESETS.find((x) => x.id === el.dataset.id), keep = S.profile.theme.hideBadge;
     S.profile.theme = { ...deepClone(p.theme), hideBadge: keep };
+    fadeNext = true; bump();
     saveProfile({ theme: S.profile.theme }); renderTab();
   },
   chip(el) {
     const t = S.profile.theme; setPath(t, el.dataset.t, el.dataset.v); t.preset = '';
-    if (el.dataset.t === 'bg.type' && el.dataset.v === 'image' && !t.bg.image) { /* wait for upload */ }
+    fadeNext = true;
     saveProfile({ theme: t }); renderTab();
   },
   range(el) { S.range = +el.dataset.n; S.stats = null; renderTab(); },
@@ -449,8 +493,8 @@ const A = {
 function move(id, dir) {
   const i = S.links.findIndex((l) => l.id === id), j = i + dir;
   if (j < 0 || j >= S.links.length) return;
-  [S.links[i], S.links[j]] = [S.links[j], S.links[i]];
-  renderTab(); persistOrder();
+  flip($('#tabpane'), '.lcard', () => { [S.links[i], S.links[j]] = [S.links[j], S.links[i]]; renderTab(); });
+  persistOrder();
   $(`.lcard[data-id="${CSS.escape(id)}"] [data-action="${dir < 0 ? 'up' : 'down'}"]`)?.focus();
 }
 
@@ -530,8 +574,10 @@ document.addEventListener('dragover', (e) => {
   if (!dragEl) return;
   const list = $('#links-list'); if (!list || !list.contains(e.target)) return;
   e.preventDefault();
-  const after = [...list.querySelectorAll('.lcard:not(.dragging)')].find((x) => e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2);
-  list.insertBefore(dragEl, after || null);
+  // offsetTop ignores in-flight transforms, so the slide animation can't make this flicker.
+  const y = e.clientY - list.getBoundingClientRect().top;
+  const after = [...list.querySelectorAll('.lcard:not(.dragging)')].find((x) => y < x.offsetTop + x.offsetHeight / 2);
+  if (dragEl.nextElementSibling !== (after || null)) flip(list, '.lcard', () => list.insertBefore(dragEl, after || null));
 });
 document.addEventListener('dragend', () => {
   if (!dragEl) return;

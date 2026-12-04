@@ -5,6 +5,7 @@ import { PRESETS } from './themes.js';
 import { profileHTML } from './profile.js';
 import { I, LOGO } from './icons.js';
 import { viewDash, resetDash } from './dash.js';
+import { pageIn, reveal, tilt, splitWords, reduced } from './motion.js';
 
 let user = null;
 let heroTimer = null;
@@ -20,6 +21,7 @@ function mount(html, { page = '' } = {}) {
   app.className = page;
   app.innerHTML = html;
   window.scrollTo(0, 0);
+  pageIn(app);
 }
 const splash = () => mount('<div class="splash"><div class="spin"></div></div>');
 
@@ -94,6 +96,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'demo-login') { await api.signInDemo(); location.hash = '#/edit'; }
   else if (a === 'sign-out') { await api.signOut(); resetDash(); location.hash = '#/'; toast('Signed out'); }
   else if (a === 'hero-theme') setHeroTheme(+el.dataset.i, true);
+  else if (a === 'scroll') { e.preventDefault(); document.getElementById(el.dataset.to)?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }
 });
 
 async function login(btn) {
@@ -142,7 +145,17 @@ function setHeroTheme(i, manual) {
   heroI = i % PRESETS.length;
   const screen = $('#hero-screen');
   if (!screen) return;
-  screen.innerHTML = profileHTML({ ...SAMPLE.profile, theme: PRESETS[heroI].theme }, SAMPLE.links, { preview: true });
+  // Crossfade: stack the new theme over the old one, then drop the old layer.
+  const layer = document.createElement('div');
+  layer.className = 'hero-layer';
+  layer.innerHTML = profileHTML({ ...SAMPLE.profile, theme: PRESETS[heroI].theme }, SAMPLE.links, { preview: true });
+  const old = [...screen.children];
+  if (!old.length || reduced()) layer.classList.add('in');
+  screen.appendChild(layer);
+  if (old.length) {
+    requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add('in')));
+    setTimeout(() => old.forEach((o) => o.remove()), 800);
+  }
   $$('#hero-dots button').forEach((b, k) => b.classList.toggle('on', k === heroI));
   $('#hero-name').textContent = PRESETS[heroI].name + ' theme';
   if (manual) { clearInterval(heroTimer); heroTimer = null; }
@@ -172,7 +185,7 @@ function viewHome() {
   mount(`
   <nav class="nav"><div class="nav-in">
     <a class="brand" href="#/">${LOGO}Trifle</a><span class="grow"></span>
-    <a class="link hide-sm" href="#features">Features</a>
+    <a class="link hide-sm" href="#/" data-action="scroll" data-to="features">Features</a>
     ${user ? `<a class="btn sm primary" href="#/edit">Open dashboard</a>` : `<a class="link" href="#/login">Sign in</a><a class="btn sm primary" href="#/login">Get started — free</a>`}
   </div></nav>
 
@@ -189,7 +202,7 @@ function viewHome() {
       <div class="fine"><span>${I.check} Free to use</span><span>${I.check} Sign in with Google</span><span>${I.check} Ready in a minute</span></div>
     </div>
     <div class="stage">
-      <div class="phone"><div class="phone-screen" id="hero-screen"></div></div>
+      <div class="float"><div class="phone" id="hero-phone"><div class="phone-screen" id="hero-screen"></div></div></div>
       <div class="dots" id="hero-dots" role="group" aria-label="Try a theme">${PRESETS.map((p, i) => `<button data-action="hero-theme" data-i="${i}" title="${p.name}" aria-label="${p.name} theme" style="background:${p.theme.bg.type === 'gradient' ? `linear-gradient(135deg,${p.theme.bg.color},${p.theme.bg.color2})` : p.theme.bg.color}"></button>`).join('')}</div>
       <div class="cap" id="hero-name"></div>
     </div>
@@ -217,7 +230,21 @@ function viewHome() {
   <footer class="foot"><span style="display:flex;align-items:center;gap:8px">${LOGO}Trifle · link-in-bio, layered with everything.</span><span>${isDemo ? 'Demo mode — no server connected' : ''}</span></footer>`);
 
   setHeroTheme(0);
-  heroTimer = setInterval(() => setHeroTheme(heroI + 1), 3200);
+  heroTimer = setInterval(() => setHeroTheme(heroI + 1), 3400);
+
+  // ---- motion layer ----
+  $('#app').insertAdjacentHTML('afterbegin', '<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>');
+  const words = ['Themes', 'Fonts', 'Analytics', 'Scheduling', 'Embeds', 'QR codes', 'Highlights', 'No paywall'];
+  const strip = words.map((w) => `<span>${w}</span>`).join('');
+  $('#features').insertAdjacentHTML('beforebegin', `<div class="marquee" aria-hidden="true"><div class="marquee-track">${strip}${strip}${strip}${strip}</div></div>`);
+  splitWords($('.hero h1'));
+  $$('.sect > h2, .sect > .sub, .cta-in, .foot').forEach((e) => e.setAttribute('data-reveal', ''));
+  $$('.fcard').forEach((e, i) => { e.setAttribute('data-reveal', ''); e.style.setProperty('--d', (i % 4) * 90 + 'ms'); });
+  $$('.compare tbody tr').forEach((e, i) => { e.setAttribute('data-reveal', ''); e.style.setProperty('--d', i * 70 + 'ms'); });
+  reveal();
+  tilt($('.stage'), $('#hero-phone'));
+  $('.stage').addEventListener('pointerenter', () => clearInterval(heroTimer));
+  $('.stage').addEventListener('pointerleave', () => { clearInterval(heroTimer); heroTimer = setInterval(() => setHeroTheme(heroI + 1), 3400); });
   $('#claim').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = $('#claim-name').value.trim().toLowerCase().replace(/^@/, '');
