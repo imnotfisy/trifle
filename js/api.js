@@ -49,6 +49,7 @@ const supa = {
       await Browser.open({ url: data.url });
       return;
     }
+    sessionStorage.setItem('trifle_web_login', '1'); // lets the page tell a website login from one started in the Android app
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
     fail(error);
   },

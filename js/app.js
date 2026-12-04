@@ -11,7 +11,7 @@ import { isNative, LIVE_URL, AUTH_REDIRECT, initNative, hideSplash, exitApp, hap
 // Sign-in started inside the Android app finishes in the system browser, on the live site. That page has a ?code= but
 // never started the login itself (no PKCE verifier), so hand the code back to the app through its deep link.
 const handBack = !isNative && new URLSearchParams(location.search).has('code')
-  && !Object.keys(localStorage).some((k) => k.includes('code-verifier'));
+  && !sessionStorage.getItem('trifle_web_login');
 if (handBack) {
   const url = AUTH_REDIRECT + location.search;
   const show = () => { const app = document.getElementById('app'); if (app) app.innerHTML = '<div class="pf-nf"><h1>Signed in ✓</h1><p>Opening the Trifle app…</p><a class="btn primary" href="' + url.replace(/"/g, '&quot;') + '">Open Trifle app</a></div>'; };
@@ -113,7 +113,7 @@ document.addEventListener('click', async (e) => {
 });
 
 async function login(btn) {
-  try { btn.disabled = true; await api.signInGoogle(); if (isDemo) location.hash = '#/edit'; }
+  try { btn.disabled = true; await api.signInGoogle(); if (isDemo) location.hash = '#/edit'; if (isNative) btn.disabled = false; }
   catch (err) { btn.disabled = false; toast(err.message, 'err'); }
 }
 
